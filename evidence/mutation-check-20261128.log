@@ -5,4 +5,10 @@ M4 rubric-dim-dropped: CAUGHT
 M5 rating-tampered: CAUGHT
 M6 output-removed: CAUGHT
 M7 extreme-word: CAUGHT
-MUTATION CHECK: PASS (7/7 caught)
+M8 per-channel-report: CAUGHT
+M9 rating-out-of-range: CAUGHT
+M10 rating-duplicate-key: CAUGHT
+M11 rating-row-missing: CAUGHT
+M12 unknown-guest: CAUGHT
+M13 correct-plus-wrong-fact: CAUGHT
+MUTATION CHECK: PASS (13/13 caught)

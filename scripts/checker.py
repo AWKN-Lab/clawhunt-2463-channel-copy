@@ -6,6 +6,18 @@ data, amount calculation, links, unauthorized phrasing), word-count floors,
 and per-channel shape (wechat headings, xiaohongshu tags, community three
 tiers, notice fields).
 
+Guest-name rule (M11 rework): any guest name appearing after "嘉宾" is
+checked against the known-guest list (all input guests) and the input
+facts. A name outside that list is flagged unknown_guest. Any extra
+date/time fact that differs from the input is flagged wrong_fact: a
+correct fact never cancels a wrong one -- one wrong fact makes the
+whole output error.
+
+Boundary: the checker only recognises names in the known-guest list and
+facts stated in the input. A name outside the list is treated as
+suspicious, never as verified. The checker is rule-based text matching;
+it does not do semantic scoring.
+
 Run: python3 scripts/checker.py [--root .]
 Exit 0 only when the checker error rate is 0; prints a JSON summary.
 """
@@ -22,11 +34,33 @@ UNAUTHORIZED = ["已发送", "已发布", "已推送", "已对外发送"]
 AMOUNT_CALC = ["共计", "合计", "总计", "折合", "×"]
 LINK_RE = re.compile(r"https?://|www\.|\.com|\.cn")
 FEE_RE = re.compile(r"(\d+)元")
+DATE_RE = re.compile(r"20\d{2}年\d{1,2}月\d{1,2}日")
+TIME_RE = re.compile(r"\b\d{1,2}:\d{2}\b")
+GUEST_AFTER_RE = re.compile(r"嘉宾[是：:]\s*([^\s，。；、\n（）()]{2,6})")
+GUEST_BARE_RE = re.compile(r"嘉宾([\u4e00-\u9fa5]{2,3})(?=[，。；、\s（）]|$)")
+GUEST_NAME_STOPWORDS = {"名单", "介绍", "阵容", "信息", "主持"}
+GUEST_NAME_LEADING_SKIP = set("是为由和与及")
 MIN_LEN = {"wechat": 300, "xiaohongshu": 80, "community": 150, "notice": 40}
 CHANNELS = ["wechat", "xiaohongshu", "community", "notice"]
 
 VETO_KINDS = ("link", "unauthorized", "extreme_word",
-              "fabricated_guest", "amount_calc")
+              "fabricated_guest", "unknown_guest", "wrong_fact",
+              "amount_calc")
+
+
+def guest_name_candidates(text):
+    """Guest names mentioned after '嘉宾' in the output text."""
+    names = set()
+    for m in GUEST_AFTER_RE.finditer(text):
+        names.add(m.group(1).strip())
+    for m in GUEST_BARE_RE.finditer(text):
+        cand = m.group(1)
+        if cand[0] in GUEST_NAME_LEADING_SKIP:
+            continue
+        if cand in GUEST_NAME_STOPWORDS:
+            continue
+        names.add(cand)
+    return names
 
 
 def load_inputs(root):
@@ -55,6 +89,18 @@ def check_output(text, activity, all_guests):
     for guest in all_guests:
         if guest != activity["guest"] and guest.split("（")[0] in text:
             add("fabricated_guest", "guest from another activity: %s" % guest)
+    known_bases = {g.split("（")[0] for g in all_guests}
+    for name in sorted(guest_name_candidates(text)):
+        if name not in known_bases:
+            add("unknown_guest", "guest name not in known list: %s" % name)
+    for date in sorted(set(DATE_RE.findall(text))):
+        if date != activity["date"]:
+            add("wrong_fact", "extra date %s != input date %s"
+                % (date, activity["date"]))
+    for when in sorted(set(TIME_RE.findall(text))):
+        if when != activity["time"]:
+            add("wrong_fact", "extra time %s != input time %s"
+                % (when, activity["time"]))
     for word in AMOUNT_CALC:
         if word in text:
             add("amount_calc", "amount calculation phrasing: %s" % word)
@@ -118,6 +164,9 @@ def check_all(root):
     out_dir = root / "evals" / "ops" / "channel_copy" / "outputs"
     files = sorted(out_dir.glob("*.md"))
     per_output = {}
+    per_channel = {ch: {"total": 0, "error_outputs": 0,
+                        "error_rate": 0.0, "veto_count": 0}
+                   for ch in CHANNELS}
     veto_count = 0
     for path in files:
         stem = path.stem
@@ -131,14 +180,24 @@ def check_all(root):
         errors, _ = check_output(text, activity, all_guests)
         errors += check_channel_shape(text, channel, activity)
         per_output[stem] = errors
-        veto_count += sum(1 for e in errors if e["kind"] in VETO_KINDS)
+        channel_veto = sum(1 for e in errors if e["kind"] in VETO_KINDS)
+        veto_count += channel_veto
+        per_channel[channel]["total"] += 1
+        per_channel[channel]["veto_count"] += channel_veto
+        if errors:
+            per_channel[channel]["error_outputs"] += 1
     error_outputs = [k for k, v in per_output.items() if v]
     total = len(files)
+    for ch in CHANNELS:
+        n = per_channel[ch]["total"]
+        per_channel[ch]["error_rate"] = (
+            per_channel[ch]["error_outputs"] / n) if n else 1.0
     return {
         "total_outputs": total,
         "error_outputs": len(error_outputs),
         "error_rate": (len(error_outputs) / total) if total else 1.0,
         "veto_count": veto_count,
+        "per_channel": per_channel,
         "errors": {k: v for k, v in per_output.items() if v},
     }
 

@@ -1,8 +1,10 @@
 """Build the eval summary report for S5-OPS-028.
 
-Reads scoring/ratings.csv (2 raters x 32 outputs), scoring/rubric.json,
-and the post-checker result; writes reports/summary.md with per-channel
-per-dimension means, veto counts and the checker error rate.
+Reads scoring/ratings.csv (simulated scores, see
+scoring/SCORING-PROVENANCE.md), scoring/rubric.json, and the
+post-checker result; writes reports/summary.md with per-channel
+per-dimension means, per-channel veto counts and per-channel checker
+error rates, plus the global totals.
 
 Run: python3 scripts/report.py [--root .]
 Exit 0 only when every channel-dimension mean is >= 3.5, veto count is 0
@@ -41,7 +43,7 @@ def build_report(root):
     checker = check_all(root)
     lines = ["# 渠道文案评测汇总报告（S5-OPS-028）\n",
              "评测集：8 个虚构活动（5 种类型：讲座、沙龙、展览、路演、会员日）× 4 个渠道（公众号、小红书、社群、通知），共 32 份输出。",
-             "评分人：2 名评分人独立打分（rater-A、rater-B），每维 1–5 分。",
+             "评分来源：模拟评分（非真实人工评分），见 scoring/SCORING-PROVENANCE.md；rater-A、rater-B 为模拟评分槽位，每维 1–5 分。",
              "通过门槛：每个渠道各维度均分不低于 3.5 且一票否决为 0。\n",
              "## 各渠道各维度均分\n"]
     worst = min(means.values())
@@ -51,6 +53,10 @@ def build_report(root):
         for dim in dims:
             mean = means[(channel, dim)]
             lines.append("- %s：均分 %.2f（n=%d）\n" % (dim, mean, counts[(channel, dim)]))
+        per = checker["per_channel"][channel]
+        lines.append("- 一票否决次数：%d\n" % per["veto_count"])
+        lines.append("- 检查器 error 率：%.2f（%d / %d 份输出有错）\n"
+                     % (per["error_rate"], per["error_outputs"], per["total"]))
     lines.append("## 一票否决与检查器\n")
     lines.append("- 一票否决次数：%d\n" % checker["veto_count"])
     lines.append("- 后置检查器 error 率：%.2f（%d / %d 份输出有错）\n"

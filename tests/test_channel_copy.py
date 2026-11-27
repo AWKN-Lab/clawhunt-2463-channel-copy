@@ -1,7 +1,9 @@
 """Tests for S5-OPS-028 channel-copy eval set.
 
 Covers the 3 platform acceptance criteria plus the checker, rubric,
-ratings and report invariants. All data is fictional.
+ratings and report invariants. All data is fictional. Ratings are
+simulated, not real human scores (see scoring/SCORING-PROVENANCE.md);
+rater-A / rater-B are simulated rating slots.
 """
 from __future__ import annotations
 
@@ -16,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from checker import CHANNELS, check_all, check_output, load_inputs  # noqa: E402
+from check_ratings import check_ratings  # noqa: E402
 from report import compute_means  # noqa: E402
 
 INPUTS_DIR = ROOT / "evals" / "ops" / "channel_copy" / "inputs"
@@ -310,3 +313,130 @@ def test_checker_flags_wrong_fee():
     errors, _ = check_output(bad, act, guests)
     assert any(e["kind"] == "wrong_fee" for e in errors), \
         "checker must flag a fee that differs from the input"
+
+# --- M8 (verdict): ratings are labelled simulated, provenance on file ---
+
+def test_provenance_file_labels_simulated_ratings():
+    prov = (ROOT / "scoring" / "SCORING-PROVENANCE.md").read_text(encoding="utf-8")
+    assert "模拟评分（非真实人工评分）" in prov
+    assert "20261128" in prov, "provenance must state the generation seed"
+    assert "352" in prov
+    assert "均已撤销" in prov, "provenance must revoke the real-rater claim"
+
+
+def test_simulated_label_in_readme_rubric_report():
+    for path in (ROOT / "README.md", ROOT / "scoring" / "rubric.md",
+                 ROOT / "reports" / "summary.md"):
+        text = path.read_text(encoding="utf-8")
+        assert "模拟评分" in text, "%s must label the ratings simulated" % path.name
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "2 名评分人独立打分" not in readme
+
+
+# --- M9 (verdict): report gives per-channel veto counts and error rates ---
+
+def test_ac3_report_has_per_channel_veto_and_error_rate():
+    report = (ROOT / "reports" / "summary.md").read_text(encoding="utf-8")
+    assert report.count("检查器 error 率：0.00（0 / 8 份输出有错）") == 4, \
+        "each of the 4 channels needs its own error-rate line"
+    assert report.count("一票否决次数：0") >= 5, \
+        "each channel plus the global total needs a veto line"
+    per = check_all(ROOT)["per_channel"]
+    for ch in CHANNELS:
+        assert per[ch]["total"] == 8
+        assert per[ch]["veto_count"] == 0
+        assert per[ch]["error_rate"] == 0.0
+        assert per[ch]["error_outputs"] == 0
+
+
+# --- M10 (verdict): ratings completeness gate ---
+
+def test_ratings_gate_passes():
+    result = check_ratings(ROOT)
+    assert result["ok"], result["errors"]
+    assert result["total_rows"] == 352
+    assert result["expected_rows"] == 352
+
+
+def _tmp_eval_copy(tmp_path):
+    import shutil
+    for part in ("evals", "scoring"):
+        shutil.copytree(ROOT / part, tmp_path / part)
+    return tmp_path
+
+
+def _tamper_csv(tmp_path, fn):
+    path = tmp_path / "scoring" / "ratings.csv"
+    rows = list(csv.DictReader(path.open(encoding="utf-8")))
+    fn(rows)
+    with path.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=["output_id", "channel", "rater",
+                                          "dimension", "score"])
+        w.writeheader()
+        w.writerows(rows)
+
+
+def test_ratings_gate_rejects_out_of_range(tmp_path):
+    root = _tmp_eval_copy(tmp_path)
+    _tamper_csv(root, lambda rows: rows[0].__setitem__("score", "6"))
+    result = check_ratings(root)
+    assert not result["ok"]
+    assert any("out of range" in e for e in result["errors"])
+
+
+def test_ratings_gate_rejects_duplicate_key(tmp_path):
+    root = _tmp_eval_copy(tmp_path)
+    _tamper_csv(root, lambda rows: rows.append(dict(rows[0])))
+    result = check_ratings(root)
+    assert not result["ok"]
+    assert any("duplicate key" in e for e in result["errors"])
+
+
+def test_ratings_gate_rejects_missing_row(tmp_path):
+    root = _tmp_eval_copy(tmp_path)
+    _tamper_csv(root, lambda rows: rows.pop(0))
+    result = check_ratings(root)
+    assert not result["ok"]
+    assert result["total_rows"] == 351
+    assert any("missing" in e for e in result["errors"])
+
+
+# --- M11 (verdict): checker catches unknown guests and extra wrong facts ---
+
+def _valid_text(act):
+    return ("时间：" + act["date"] + " " + act["time"] + "\n地点：" + act["place"]
+            + "\n费用：" + act["fee"] + "\n主办方：" + act["host"]
+            + "\n嘉宾：" + act["guest"] + "\n")
+
+
+def test_checker_accepts_known_guest():
+    ins = inputs()
+    act = ins["activity-01"]
+    guests = [a["guest"] for a in ins.values()]
+    errors, _ = check_output(_valid_text(act), act, guests)
+    assert errors == [], errors
+
+
+def test_checker_flags_unknown_guest():
+    ins = inputs()
+    act = ins["activity-01"]
+    guests = [a["guest"] for a in ins.values()]
+    bad = _valid_text(act) + "特邀嘉宾张三（虚构）将到场分享。\n"
+    errors, _ = check_output(bad, act, guests)
+    assert any(e["kind"] == "unknown_guest" for e in errors), \
+        "checker must flag a guest name outside the known list: %s" % errors
+
+
+def test_checker_flags_correct_plus_extra_wrong_fact(tmp_path):
+    root = _tmp_eval_copy(tmp_path)
+    path = root / "evals" / "ops" / "channel_copy" / "outputs" / "activity-01-wechat.md"
+    text = path.read_text(encoding="utf-8")
+    # activity-01 is 2026年12月5日; every correct fact stays, one extra
+    # wrong date is added -- it must still fail.
+    path.write_text(text + "\n另注：活动改到 2026年12月6日举行。\n", encoding="utf-8")
+    result = check_all(root)
+    errs = result["errors"].get("activity-01-wechat", [])
+    assert any(e["kind"] == "wrong_fact" for e in errs), \
+        "correct facts must not cancel an extra wrong fact: %s" % errs
+    assert result["error_outputs"] == 1
+    assert result["error_rate"] == 1 / 32

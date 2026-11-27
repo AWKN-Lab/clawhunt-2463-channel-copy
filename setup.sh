@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # #2463 sample: one-command self-test (setup.sh)
 #
-# Steps: 1/3 pytest; 2/3 mutation self-proof; 3/3 MANIFEST check.
+# Steps: 1/4 pytest; 2/4 mutation self-proof; 3/4 ratings completeness
+# gate; 4/4 MANIFEST check.
 # Any failing step exits non-zero. venv is created inside the repo
 # (home directory), never under /tmp.
 set -u
@@ -47,13 +48,16 @@ if [ -z "$TEST_PY" ]; then
 fi
 [ -n "$TEST_PY" ] || { echo "SELFTEST: FAIL (no test interpreter with pytest)"; exit 1; }
 
-echo "== 1/3 pytest =="
+echo "== 1/4 pytest =="
 "$TEST_PY" -m pytest -q tests/ || { echo "SELFTEST: FAIL (pytest)"; exit 1; }
 
-echo "== 2/3 mutation check =="
+echo "== 2/4 mutation check =="
 "$TEST_PY" scripts/mutation_check.py || { echo "SELFTEST: FAIL (mutation check)"; exit 1; }
 
-echo "== 3/3 MANIFEST check =="
+echo "== 3/4 ratings completeness gate =="
+"$TEST_PY" scripts/check_ratings.py || { echo "SELFTEST: FAIL (ratings gate)"; exit 1; }
+
+echo "== 4/4 MANIFEST check =="
 [ -f MANIFEST ] || { echo "SELFTEST: FAIL (MANIFEST missing)"; exit 1; }
 (cd "$(pwd)" && sha256sum -c MANIFEST) || { echo "SELFTEST: FAIL (MANIFEST mismatch)"; exit 1; }
 

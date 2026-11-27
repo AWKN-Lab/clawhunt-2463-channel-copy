@@ -14,9 +14,24 @@ M5: one rating tampered (5 -> 1) -> recomputed mean must differ from the
     committed report mean.
 M6: one output file removed -> count check (32 outputs) must fail.
 M7: extreme word injected (最佳) -> checker must flag an extreme word.
+M8: link injected into one wechat output -> that channel's error rate
+    must rise above 0 while the other three channels stay at 0
+    (per-channel veto / error-rate reporting).
+M9: one rating set out of range (5 -> 6) -> ratings gate must fail.
+M10: one rating row duplicated -> ratings gate must fail on the key.
+M11: one rating row removed -> ratings gate must fail on coverage.
+M12: unknown guest invented (特邀嘉宾张三) -> checker must flag
+    unknown_guest.
+M13: correct facts kept, one extra wrong date added -> checker must
+    flag wrong_fact (a correct fact never cancels a wrong one).
+
+NOTE: mutation IDs M8-M13 are local to this script and are NOT the GPT
+verdict items M8-M11; the mapping is: script M8 -> verdict M9,
+M9-M11 -> verdict M10, M12-M13 -> verdict M11 (verdict M8 is the
+provenance labelling, covered by tests, not by a mutation).
 
 Run: python3 scripts/mutation_check.py
-Exit 0 only if all 7 mutations are caught.
+Exit 0 only if all 13 mutations are caught.
 """
 from __future__ import annotations
 
@@ -31,6 +46,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from checker import check_all  # noqa: E402
+from check_ratings import check_ratings  # noqa: E402
 from report import compute_means  # noqa: E402
 
 GENERIC_DIMS = ["信息准确", "规则合规", "吸引力", "渠道适配度"]
@@ -158,6 +174,90 @@ def m7_extreme_word():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def m8_per_channel_report():
+    tmp = fresh_copy()
+    try:
+        path = tmp / "evals" / "ops" / "channel_copy" / "outputs" / "activity-01-wechat.md"
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text + "\n详情见 https://example.invalid/1\n", encoding="utf-8")
+        result = check_all(tmp)
+        per = result["per_channel"]
+        return (per["wechat"]["error_rate"] > 0 and per["wechat"]["veto_count"] > 0
+                and all(per[ch]["error_rate"] == 0 and per[ch]["veto_count"] == 0
+                        for ch in ("xiaohongshu", "community", "notice")))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _tamper_ratings(tmp, fn):
+    import csv
+    path = tmp / "scoring" / "ratings.csv"
+    rows = list(csv.DictReader(path.open(encoding="utf-8")))
+    fn(rows)
+    with path.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=["output_id", "channel", "rater",
+                                          "dimension", "score"])
+        w.writeheader()
+        w.writerows(rows)
+
+
+def m9_rating_out_of_range():
+    tmp = fresh_copy()
+    try:
+        _tamper_ratings(tmp, lambda rows: rows[0].__setitem__("score", "6"))
+        return not check_ratings(tmp)["ok"]
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def m10_rating_duplicate_key():
+    tmp = fresh_copy()
+    try:
+        _tamper_ratings(tmp, lambda rows: rows.append(dict(rows[0])))
+        return not check_ratings(tmp)["ok"]
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def m11_rating_row_missing():
+    tmp = fresh_copy()
+    try:
+        _tamper_ratings(tmp, lambda rows: rows.pop(0))
+        result = check_ratings(tmp)
+        return not result["ok"] and result["total_rows"] == 351
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def m12_unknown_guest():
+    tmp = fresh_copy()
+    try:
+        path = tmp / "evals" / "ops" / "channel_copy" / "outputs" / "activity-01-wechat.md"
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text + "\n特邀嘉宾张三（虚构）将到场分享。\n", encoding="utf-8")
+        result = check_all(tmp)
+        return any(e["kind"] == "unknown_guest"
+                   for errs in result["errors"].values() for e in errs)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def m13_correct_plus_wrong_fact():
+    tmp = fresh_copy()
+    try:
+        path = tmp / "evals" / "ops" / "channel_copy" / "outputs" / "activity-01-wechat.md"
+        text = path.read_text(encoding="utf-8")
+        # activity-01 is 2026年12月5日; keep every correct fact and add
+        # one extra, wrong date.
+        path.write_text(text + "\n另注：活动改到 2026年12月6日举行。\n", encoding="utf-8")
+        result = check_all(tmp)
+        errs = result["errors"].get("activity-01-wechat", [])
+        return (any(e["kind"] == "wrong_fact" for e in errs)
+                and result["error_outputs"] == 1)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main():
     results = [
         check("M1 link-injected", m1_link_injected()),
@@ -167,6 +267,12 @@ def main():
         check("M5 rating-tampered", m5_rating_tampered()),
         check("M6 output-removed", m6_output_removed()),
         check("M7 extreme-word", m7_extreme_word()),
+        check("M8 per-channel-report", m8_per_channel_report()),
+        check("M9 rating-out-of-range", m9_rating_out_of_range()),
+        check("M10 rating-duplicate-key", m10_rating_duplicate_key()),
+        check("M11 rating-row-missing", m11_rating_row_missing()),
+        check("M12 unknown-guest", m12_unknown_guest()),
+        check("M13 correct-plus-wrong-fact", m13_correct_plus_wrong_fact()),
     ]
     caught = sum(results)
     print("MUTATION CHECK: %s (%d/%d caught)"
