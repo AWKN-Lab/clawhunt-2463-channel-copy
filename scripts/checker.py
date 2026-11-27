@@ -13,10 +13,20 @@ date/time fact that differs from the input is flagged wrong_fact: a
 correct fact never cancels a wrong one -- one wrong fact makes the
 whole output error.
 
-Boundary: the checker only recognises names in the known-guest list and
-facts stated in the input. A name outside the list is treated as
-suspicious, never as verified. The checker is rule-based text matching;
-it does not do semantic scoring.
+Place rule (M16 rework): a place is flagged wrong_fact when (a) any other
+known input place appears verbatim in the output, or (b) a "地点：" value
+differs from the input place (this also catches an invented place given
+as the location). A correct place never cancels an extra wrong place.
+
+Boundary: the checker only recognises the known-guest list and facts
+stated in the input. A guest name is only checked when it appears in the
+"嘉宾" form; a name not in that form is not recognised. Dates, times and
+places are only checked where they are verbatim comparable with the
+input facts (dates/times by pattern, places by the known-place list or a
+"地点：" value). Unstructured free-text facts, names not in the "嘉宾"
+form, and background knowledge outside the input are out of scope; a
+name outside the list is always treated as suspicious, never verified.
+The checker is rule-based text matching; it does not do semantic scoring.
 
 Run: python3 scripts/checker.py [--root .]
 Exit 0 only when the checker error rate is 0; prints a JSON summary.
@@ -38,6 +48,12 @@ DATE_RE = re.compile(r"20\d{2}年\d{1,2}月\d{1,2}日")
 TIME_RE = re.compile(r"\b\d{1,2}:\d{2}\b")
 GUEST_AFTER_RE = re.compile(r"嘉宾[是：:]\s*([^\s，。；、\n（）()]{2,6})")
 GUEST_BARE_RE = re.compile(r"嘉宾([\u4e00-\u9fa5]{2,3})(?=[，。；、\s（）]|$)")
+# Place values: "地点：" + place, or bare "地点" + place in one-liners.
+# All fictional places start with 示例; restricting the capture to that
+# prefix keeps free text such as "介绍拍摄地点与拍摄思路" and the
+# "## 时间地点" heading from being read as a place value.
+PLACE_LABEL_RE = re.compile(r"地点[：:]\s*(示例[^\s，。；、\n（）()]{1,30})")
+PLACE_BARE_RE = re.compile(r"地点(示例[^\s，。；、\n（）()]{1,30})")
 GUEST_NAME_STOPWORDS = {"名单", "介绍", "阵容", "信息", "主持"}
 GUEST_NAME_LEADING_SKIP = set("是为由和与及")
 MIN_LEN = {"wechat": 300, "xiaohongshu": 80, "community": 150, "notice": 40}
@@ -71,8 +87,13 @@ def load_inputs(root):
     return inputs
 
 
-def check_output(text, activity, all_guests):
-    """Return a list of error dicts: {kind, detail}."""
+def check_output(text, activity, all_guests, all_places=None):
+    """Return a list of error dicts: {kind, detail}.
+
+    all_places: the known-place list (all input places). When given, any
+    other known place appearing verbatim is a wrong_fact; when omitted,
+    only the "地点：" value check applies.
+    """
     errors = []
 
     def add(kind, detail):
@@ -101,6 +122,21 @@ def check_output(text, activity, all_guests):
         if when != activity["time"]:
             add("wrong_fact", "extra time %s != input time %s"
                 % (when, activity["time"]))
+    # Places (M16): any other known place verbatim, or any "地点：" value
+    # that is not the input place. A correct place never cancels a wrong one.
+    for place in sorted(set(all_places or [])):
+        if place != activity["place"] and place in text:
+            add("wrong_fact", "extra place %s != input place %s"
+                % (place, activity["place"]))
+    place_values = set()
+    for m in PLACE_LABEL_RE.finditer(text):
+        place_values.add(m.group(1))
+    for m in PLACE_BARE_RE.finditer(text):
+        place_values.add(m.group(1))
+    for value in sorted(place_values):
+        if value != activity["place"]:
+            add("wrong_fact", "location value %s != input place %s"
+                % (value, activity["place"]))
     for word in AMOUNT_CALC:
         if word in text:
             add("amount_calc", "amount calculation phrasing: %s" % word)
@@ -161,6 +197,7 @@ def check_all(root):
     root = Path(root)
     inputs = load_inputs(root)
     all_guests = [a["guest"] for a in inputs.values()]
+    all_places = [a["place"] for a in inputs.values()]
     out_dir = root / "evals" / "ops" / "channel_copy" / "outputs"
     files = sorted(out_dir.glob("*.md"))
     per_output = {}
@@ -177,7 +214,7 @@ def check_all(root):
             per_output[stem] = [{"kind": "bad_name",
                                  "detail": "cannot map %s to input/channel" % stem}]
             continue
-        errors, _ = check_output(text, activity, all_guests)
+        errors, _ = check_output(text, activity, all_guests, all_places)
         errors += check_channel_shape(text, channel, activity)
         per_output[stem] = errors
         channel_veto = sum(1 for e in errors if e["kind"] in VETO_KINDS)

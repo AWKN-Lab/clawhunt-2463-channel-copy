@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from checker import CHANNELS, check_all, check_output, load_inputs  # noqa: E402
 from check_ratings import check_ratings  # noqa: E402
-from report import compute_means  # noqa: E402
+from report import build_report, compute_means  # noqa: E402
 
 INPUTS_DIR = ROOT / "evals" / "ops" / "channel_copy" / "inputs"
 OUTPUTS_DIR = ROOT / "evals" / "ops" / "channel_copy" / "outputs"
@@ -440,3 +440,108 @@ def test_checker_flags_correct_plus_extra_wrong_fact(tmp_path):
         "correct facts must not cancel an extra wrong fact: %s" % errs
     assert result["error_outputs"] == 1
     assert result["error_rate"] == 1 / 32
+
+
+# --- M15 (verdict round 2): report.py must gate on the ratings gate ---
+# A failing ratings gate must block report generation: no PASS conclusion
+# may be produced (no new summary.md, and an existing PASS report is
+# left untouched, never refreshed into a fresh-looking PASS).
+
+def _tmp_eval_copy_with_report(tmp_path):
+    root = _tmp_eval_copy(tmp_path)
+    (root / "reports").mkdir(exist_ok=True)
+    return root
+
+
+def test_report_gate_blocks_on_out_of_range(tmp_path):
+    root = _tmp_eval_copy_with_report(tmp_path)
+    _tamper_csv(root, lambda rows: rows[0].__setitem__("score", "6"))
+    assert build_report(root) == 1
+    assert not (root / "reports" / "summary.md").exists(), \
+        "a failing ratings gate must not produce a summary report"
+
+
+def test_report_gate_blocks_on_missing_row(tmp_path):
+    root = _tmp_eval_copy_with_report(tmp_path)
+    _tamper_csv(root, lambda rows: rows.pop(0))
+    assert build_report(root) == 1
+    assert not (root / "reports" / "summary.md").exists()
+
+
+def test_report_gate_blocks_on_duplicate_key(tmp_path):
+    root = _tmp_eval_copy_with_report(tmp_path)
+    _tamper_csv(root, lambda rows: rows.append(dict(rows[0])))
+    assert build_report(root) == 1
+    assert not (root / "reports" / "summary.md").exists()
+
+
+def test_report_gate_passes_and_generates(tmp_path):
+    root = _tmp_eval_copy_with_report(tmp_path)
+    assert build_report(root) == 0
+    report = (root / "reports" / "summary.md").read_text(encoding="utf-8")
+    assert "结论：通过" in report
+    assert "最低维度均分：4.06" in report
+
+
+def test_report_gate_does_not_refresh_stale_pass_report(tmp_path):
+    root = _tmp_eval_copy_with_report(tmp_path)
+    stale = (root / "reports" / "summary.md")
+    stale.write_text("# 旧报告\n\n- 结论：通过\n", encoding="utf-8")
+    before = stale.read_bytes()
+    _tamper_csv(root, lambda rows: rows[0].__setitem__("score", "6"))
+    assert build_report(root) == 1
+    assert stale.read_bytes() == before, \
+        "a failing gate must not refresh a stale PASS report"
+
+
+# --- M16 (verdict round 2): correct place + extra wrong place = error ---
+# A correct place never cancels an extra wrong place: the whole output
+# is error (one-vote veto). Places are checked two ways: any other known
+# input place appearing verbatim, and any "地点：" value that is not the
+# input place (which also catches invented places given as the location).
+
+def _all_places(ins):
+    return [a["place"] for a in ins.values()]
+
+
+def test_checker_accepts_correct_place_alone():
+    ins = inputs()
+    act = ins["activity-01"]
+    guests = [a["guest"] for a in ins.values()]
+    errors, _ = check_output(_valid_text(act), act, guests, _all_places(ins))
+    assert errors == [], errors
+
+
+def test_checker_flags_extra_wrong_place_alone():
+    ins = inputs()
+    act = ins["activity-01"]
+    guests = [a["guest"] for a in ins.values()]
+    wrong_place = ins["activity-03"]["place"]  # 示例美术馆一层展厅
+    bad = _valid_text(act).replace(act["place"], wrong_place)
+    errors, _ = check_output(bad, act, guests, _all_places(ins))
+    assert any(e["kind"] == "wrong_fact" for e in errors), \
+        "a wrong place alone must be flagged: %s" % errors
+
+
+def test_checker_flags_correct_place_plus_extra_wrong_place(tmp_path):
+    root = _tmp_eval_copy(tmp_path)
+    path = root / "evals" / "ops" / "channel_copy" / "outputs" / "activity-01-wechat.md"
+    text = path.read_text(encoding="utf-8")
+    # activity-01 place stays; an extra, wrong known place is added.
+    path.write_text(text + "\n另设分会场，地点：示例美术馆一层展厅。\n", encoding="utf-8")
+    result = check_all(root)
+    errs = result["errors"].get("activity-01-wechat", [])
+    assert any(e["kind"] == "wrong_fact" for e in errs), \
+        "correct place must not cancel an extra wrong place: %s" % errs
+    assert result["error_outputs"] == 1
+    assert result["error_rate"] == 1 / 32
+
+
+def test_checker_flags_invented_place_via_location_label():
+    ins = inputs()
+    act = ins["activity-01"]
+    guests = [a["guest"] for a in ins.values()]
+    bad = _valid_text(act) + "地点：示例会议中心五层大礼堂\n"
+    errors, _ = check_output(bad, act, guests, _all_places(ins))
+    assert any(e["kind"] == "wrong_fact" for e in errors), \
+        "an invented place given as the location must be flagged: %s" % errors

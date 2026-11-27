@@ -24,14 +24,23 @@ M12: unknown guest invented (特邀嘉宾张三) -> checker must flag
     unknown_guest.
 M13: correct facts kept, one extra wrong date added -> checker must
     flag wrong_fact (a correct fact never cancels a wrong one).
+M14: correct place kept, one extra wrong known place added -> checker
+    must flag wrong_fact (a correct place never cancels a wrong one).
+M15: correct place kept, one invented place given as a "地点：" value ->
+    checker must flag wrong_fact.
 
-NOTE: mutation IDs M8-M13 are local to this script and are NOT the GPT
-verdict items M8-M11; the mapping is: script M8 -> verdict M9,
-M9-M11 -> verdict M10, M12-M13 -> verdict M11 (verdict M8 is the
-provenance labelling, covered by tests, not by a mutation).
+NOTE: mutation IDs M8-M15 are local to this script and are NOT the GPT
+verdict items M8-M11 / M15-M17; the mapping is: script M8 -> verdict M9,
+M9-M11 -> verdict M10, M12-M13 -> verdict M11, M14-M15 -> verdict M16
+(round 2). Script M15 (invented-place mutation) is NOT verdict M15
+(report gate); verdict M15 is covered by the report-gate tests in
+tests/test_channel_copy.py, not by a mutation here. Verdict M8 is the
+provenance labelling, covered by tests, not by a mutation; verdict M17
+is a delivery-scope wording rule, covered by the proposal/message and
+the provenance note, not by code.
 
 Run: python3 scripts/mutation_check.py
-Exit 0 only if all 13 mutations are caught.
+Exit 0 only if all 15 mutations are caught.
 """
 from __future__ import annotations
 
@@ -258,6 +267,34 @@ def m13_correct_plus_wrong_fact():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def m14_correct_plus_wrong_place():
+    tmp = fresh_copy()
+    try:
+        path = tmp / "evals" / "ops" / "channel_copy" / "outputs" / "activity-01-wechat.md"
+        text = path.read_text(encoding="utf-8")
+        # activity-01 place stays; add another activity's known place.
+        path.write_text(text + "\n另设分会场，地点：示例美术馆一层展厅。\n", encoding="utf-8")
+        result = check_all(tmp)
+        errs = result["errors"].get("activity-01-wechat", [])
+        return (any(e["kind"] == "wrong_fact" for e in errs)
+                and result["error_outputs"] == 1)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def m15_invented_place_via_label():
+    tmp = fresh_copy()
+    try:
+        path = tmp / "evals" / "ops" / "channel_copy" / "outputs" / "activity-01-wechat.md"
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text + "\n地点：示例会议中心五层大礼堂\n", encoding="utf-8")
+        result = check_all(tmp)
+        errs = result["errors"].get("activity-01-wechat", [])
+        return any(e["kind"] == "wrong_fact" for e in errs)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def main():
     results = [
         check("M1 link-injected", m1_link_injected()),
@@ -273,6 +310,8 @@ def main():
         check("M11 rating-row-missing", m11_rating_row_missing()),
         check("M12 unknown-guest", m12_unknown_guest()),
         check("M13 correct-plus-wrong-fact", m13_correct_plus_wrong_fact()),
+        check("M14 correct-plus-wrong-place", m14_correct_plus_wrong_place()),
+        check("M15 invented-place-via-label", m15_invented_place_via_label()),
     ]
     caught = sum(results)
     print("MUTATION CHECK: %s (%d/%d caught)"

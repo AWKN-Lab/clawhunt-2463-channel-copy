@@ -39,6 +39,7 @@ sha256sum scoring/ratings.csv
   对 32 份输出实测得出，不是模拟值。
 - 汇总报告的均分由 `scripts/report.py` 从本 CSV 重算，与报告逐字一致；
   均分反映的是模拟分数的分布，不代表真实人工评分的结果。
-- 正式交付时如需真实人工评分，须另行组织评分人按 `scoring/rubric.md`
-  打分并替换本 CSV，同时更新本文件；替换后须重跑
-  `scripts/check_ratings.py` 与 `scripts/report.py`。
+- 正式交付保留原任务的两名评分人独立评分要求：须另行组织两名评分人按
+  `scoring/rubric.md` 独立打分，分歧处理按原任务口径，打分后替换本 CSV，
+  同时更新本文件；替换后须重跑 `scripts/check_ratings.py` 与
+  `scripts/report.py`。样品的模拟评分不得替代正式交付的独立评分。

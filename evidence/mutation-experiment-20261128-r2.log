@@ -1,0 +1,36 @@
+# 真实变异实验（第 28 批第二轮返工，M15/M16，2026-11-28）
+# 方法（技能铁律 16）：旧版代码 + 新测试 -> 新测试必须在目标断言处失败。
+# 旧版：HEAD 3947c14b246197bc8e9dd23939676ec1fbb1d5ab 的 scripts/checker.py、
+# scripts/report.py、scripts/check_ratings.py（SHA256 见下）；新测试：本轮新增
+# 9 个测试（M15 报告门禁 5 个、M16 地点 4 个），其余 42 个旧测试不变。
+# 实验副本：/tmp/2463-mutation-exp-r2（2463-build 全量复制后换回 3 个旧版脚本，
+# 删 .venv/.pytest_cache；跑完后已删除）。
+# 旧版脚本 SHA256：
+# checker.py 3e32f403eb7b578cabe34d4ff4094fcec89988a6ef84b008f727a905259911c7
+# report.py 67f574131adbdd5b137ed2b2f12657952e9f4fe4a0da2cf79a681b9bfcd21aaf
+# check_ratings.py 771d04d3f85c44084f80f02c2e5bbc991630bfbac370834ae507b712533d4680
+# 命令：2463-build/.venv/bin/python -m pytest -q tests/ -k "report_gate or place"
+# 结果：8 failed, 1 passed, 42 deselected（exit 1）
+# 逐项归因（见 /tmp/2463-mutation-exp-r2-pytest.log 原始输出，已随本日志归档要点）：
+# M15（4 个阻塞测试）：均在目标断言处失败，旧版 build_report 在评分越界/缺行/
+#   重复键时仍返回 0（assert 0 == 1），即旧版会照常生成通过报告。
+# M15（1 个正向测试 test_report_gate_passes_and_generates）：通过，属正向对照，
+#   旧版在门禁通过时本就能生成报告，预期通过。
+# M16（check_all 反例 test_checker_flags_correct_place_plus_extra_wrong_place）：
+#   在目标断言处失败，旧版检查器对该输出返回 errors []，即正确地点存在时额外
+#   错误地点被漏检，整份输出未计 error。
+# M16（3 个 check_output 直接测试）：因旧版 check_output 只有 3 个位置参数、
+#   无地点参数而报 TypeError，未到达目标断言；这证明旧版根本没有地点核对能力，
+#   不是目标断言本身有问题。待新版 checker 落地后这 3 个测试再跑即到达断言。
+# 结论：新测试在旧版代码上 8 失败 / 1 通过（正向对照），变异实验成立；随后恢复
+# 新版代码并重跑回归，9 个新测试须全部通过才算闭合。
+# 原始 pytest 尾部（逐字摘录）：
+# FAILED tests/test_channel_copy.py::test_report_gate_blocks_on_out_of_range
+# FAILED tests/test_channel_copy.py::test_report_gate_blocks_on_missing_row
+# FAILED tests/test_channel_copy.py::test_report_gate_blocks_on_duplicate_key
+# FAILED tests/test_channel_copy.py::test_report_gate_does_not_refresh_stale_pass_report
+# FAILED tests/test_channel_copy.py::test_checker_accepts_correct_place_alone
+# FAILED tests/test_channel_copy.py::test_checker_flags_extra_wrong_place_alone
+# FAILED tests/test_channel_copy.py::test_checker_flags_correct_place_plus_extra_wrong_place
+# FAILED tests/test_channel_copy.py::test_checker_flags_invented_place_via_location_label
+# 8 failed, 1 passed, 42 deselected in 0.78s

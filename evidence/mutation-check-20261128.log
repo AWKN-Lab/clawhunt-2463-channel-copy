@@ -11,4 +11,6 @@ M10 rating-duplicate-key: CAUGHT
 M11 rating-row-missing: CAUGHT
 M12 unknown-guest: CAUGHT
 M13 correct-plus-wrong-fact: CAUGHT
-MUTATION CHECK: PASS (13/13 caught)
+M14 correct-plus-wrong-place: CAUGHT
+M15 invented-place-via-label: CAUGHT
+MUTATION CHECK: PASS (15/15 caught)

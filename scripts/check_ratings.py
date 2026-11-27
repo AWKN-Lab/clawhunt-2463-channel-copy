@@ -20,6 +20,11 @@ from pathlib import Path
 
 RATERS = ("rater-A", "rater-B")
 CHANNELS = ("wechat", "xiaohongshu", "community", "notice")
+# Fixed coverage requirement (verdict round 2, M15): the ratings file must
+# always contain exactly 352 rows. This constant is NOT derived from the
+# input row count; a file with fewer or more rows fails even if its key
+# set happens to match the rubric-derived expectation.
+EXPECTED_ROWS = 352
 
 
 def expected_keys(root):
@@ -71,6 +76,12 @@ def check_ratings(root):
     if extra:
         errors.append("extra %d rating rows, e.g. %s"
                       % (len(extra), sorted(extra)[:3]))
+    if len(expected) != EXPECTED_ROWS:
+        errors.append("expected rows %d != fixed requirement %d"
+                      % (len(expected), EXPECTED_ROWS))
+    if len(rows) != EXPECTED_ROWS:
+        errors.append("rows %d != fixed requirement %d"
+                      % (len(rows), EXPECTED_ROWS))
     return {"ok": not errors, "errors": errors,
             "total_rows": len(rows), "expected_rows": len(expected)}
 

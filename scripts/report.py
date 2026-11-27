@@ -9,6 +9,13 @@ error rates, plus the global totals.
 Run: python3 scripts/report.py [--root .]
 Exit 0 only when every channel-dimension mean is >= 3.5, veto count is 0
 and the checker error rate is 0.
+
+Ratings gate (verdict round 2, M15): the report is built ONLY after
+scripts/check_ratings.py passes -- scores 1-5 integers, unique keys and
+exactly EXPECTED_ROWS (352) rows. When the gate fails, build_report
+returns 1 WITHOUT writing reports/summary.md: no new report is produced,
+and an existing report is left untouched (never refreshed), so a stale
+PASS report cannot pass itself off as the new result.
 """
 from __future__ import annotations
 
@@ -19,6 +26,7 @@ from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_ratings import EXPECTED_ROWS, check_ratings  # noqa: E402
 from checker import check_all  # noqa: E402
 
 CHANNEL_CN = {"wechat": "公众号", "xiaohongshu": "小红书",
@@ -38,6 +46,19 @@ def compute_means(root):
 
 def build_report(root):
     root = Path(root)
+    gate = check_ratings(root)
+    print("rows: %d (expected %d)"
+          % (gate["total_rows"], EXPECTED_ROWS))
+    if not gate["ok"]:
+        for err in gate["errors"]:
+            print("RATINGS GATE FAIL: %s" % err)
+        print("RATINGS CHECK: FAIL")
+        print("REPORT: BLOCKED (ratings gate failed; "
+              "reports/summary.md was not written or refreshed -- "
+              "an existing report, if any, is stale and must not be "
+              "used as the new result)")
+        return 1
+    print("RATINGS CHECK: PASS")
     rubric = json.loads((root / "scoring" / "rubric.json").read_text(encoding="utf-8"))
     means, counts = compute_means(root)
     checker = check_all(root)
