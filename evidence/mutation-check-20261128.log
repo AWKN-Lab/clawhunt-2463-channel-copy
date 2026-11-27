@@ -1,0 +1,8 @@
+M1 link-injected: CAUGHT
+M2 fee-changed: CAUGHT
+M3 unauthorized-phrasing: CAUGHT
+M4 rubric-dim-dropped: CAUGHT
+M5 rating-tampered: CAUGHT
+M6 output-removed: CAUGHT
+M7 extreme-word: CAUGHT
+MUTATION CHECK: PASS (7/7 caught)
