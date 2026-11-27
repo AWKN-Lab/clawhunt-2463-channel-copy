@@ -1,5 +1,5 @@
 7711e691603603dbb72085b5708695227b665f293378485c5562beb0d95a062b  ./.gitignore
-66b2ca6aa10a86863f1e494e7567a00f7b1b1e89c7bc7d754b0eaaddf0a7e491  ./README.md
+c63e5fcd5de15805feae495c6ced9ac57c16affea816064a9515eef00df3af18  ./README.md
 689416abcf7402bcd2be560024d7bd3f350221d02f7ec836100af31135ac0089  ./evals/ops/channel_copy/inputs/activity-01.json
 51f02c487e28cb9a637fd2ec586ed81b9fe01719eaf1f4f9aff1c5a93d17c789  ./evals/ops/channel_copy/inputs/activity-02.json
 b00df4d5f821414a250fdce578070c441d40fd5d8a3e63c4f93bc61b717f5e76  ./evals/ops/channel_copy/inputs/activity-03.json
@@ -41,9 +41,10 @@ a197bb2a5790e3afcdf80ce8eff7f3bf5ca5e39db05b9cb42b93080d6fc8e416  ./evals/ops/ch
 f20ae76d1ac573f7e509731d7c6da011ea816cafea64f25c5c2139dc64b0aec9  ./evals/ops/channel_copy/outputs/activity-08-wechat.md
 0d90c394776ac373f4601a7a3cf85baaef94670f506597437a1c27b3cfa541d2  ./evals/ops/channel_copy/outputs/activity-08-xiaohongshu.md
 35d01d61f84dee855381b7eca7bc9b21545eaec690db5257741503b6591d666a  ./evidence/check-ratings-20261128.log
-5e8463322dfd213dfa332145f74b9f0af71b166d1dd41eaa92ae15bddf61a121  ./evidence/mutation-check-20261128.log
+46aaa2ba58b03bd55b4ac9c6f0b73e0404497a08deb9a84da2068f44466c8f6d  ./evidence/mutation-check-20261128.log
 eb0f6975ad5703432403e7b8537785dd960e76475ef55dce7fb12c2430c70d1d  ./evidence/mutation-experiment-20261128-r2.log
-bea412306fd75db31075e99698cc5e961db01ccfef6b6f72ae20a6e462d9a2b3  ./evidence/pytest-20261128.log
+3e44920f7e873e2880db4e6fb23efbc8a1729401f2e68d8c3dd8366e9ee4d0d8  ./evidence/mutation-experiment-20261128-r3.log
+aed689f15118074d295ff18bc4161f877839711b377b23322de59072bdc04618  ./evidence/pytest-20261128.log
 2578c0994b33824660f10b684dcf780386af39bb05ecf20b8a3c4065dbdf43d5  ./reports/summary.md
 e5d9943702bb51c0b13a5891bf396d41a5b0d269f583ad57534e5021a32af50d  ./requirements.txt
 e5fbf2bd17821668b8e267a0bb13c458becccd21d55fde8f646062697e8e6692  ./scoring/SCORING-PROVENANCE.md
@@ -51,10 +52,10 @@ e5fbf2bd17821668b8e267a0bb13c458becccd21d55fde8f646062697e8e6692  ./scoring/SCOR
 4239df845b3c827e2ea23cc2bc62fa73ded46de098702b5a7d2c02c3bf75bba5  ./scoring/rubric.json
 945c5fa4070faf0ab958b2717e533a26f4d7b35356ed05f9355318849930939b  ./scoring/rubric.md
 710ab4cb2659b091eb65704e11ba1654c99991c7eb99e2f73c1dae96a18a46e4  ./scripts/check_ratings.py
-b2ad10122164c189aacf4dd3022e085240cd8573fff3522f4a10f46d523000dd  ./scripts/checker.py
+5de0a9732739c1137954a49a79d3d958830fc4ed7e4825c9a20075172fa5ccfe  ./scripts/checker.py
 d0f74d754cd13d797d7afbafd38558d4857d874ac8e54fdca696ce5cb87c5346  ./scripts/gen-data.py
-4f44b232e87f7d5d5d4b6a673868ead8e8f344392001a4745127961122273200  ./scripts/mutation_check.py
+b84b07b83cec27d5ac050fa39c9b3109f4bdcea2061d4a32fb3286b2609719da  ./scripts/mutation_check.py
 2a4c3303a921896a80910a52a008b5510616bfe770ecbb9644d19286aa8f865f  ./scripts/report.py
 f36bc4911f340486df9494774ba2ad76e3011b8504e5764d1bd4f075f0cfe74f  ./setup.sh
 3e987e03e51a462f5e23d7cb77655fa658bbacaf975b95cf564da7aad13fe097  ./tests/conftest.py
-e14c30a82a3e240653c1b7223a05d4b72de03523bf25fc1530ba4c2fab5ecdd5  ./tests/test_channel_copy.py
+e5f5ef9be4dfb330c7c2e5bd81716de69d7ca6e99ecf303e0410554ead9739ef  ./tests/test_channel_copy.py

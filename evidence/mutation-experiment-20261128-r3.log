@@ -1,0 +1,31 @@
+# 真实变异实验（第 28 批第三轮返工，M19，2026-11-28）
+# 方法（技能铁律 16）：旧版代码 + 新测试 -> 新测试必须在目标断言处失败。
+# 旧版：HEAD 40af52636e4cc7f0041eb0d359db42309bfa7272 的 scripts/checker.py
+# （即改动前的版本；SHA256 见下，与 2463-build/MANIFEST 第二轮旧稿一致，
+# 原样存于家目录实验区 ~/2463-mutation-exp-r3/checker.py）；新测试：本轮新增
+# 3 个 M19 测试（正确地点加额外非“示例”地点、非“示例”地点单独作地点值、
+# 正确地点加自由文本地点提及正向对照），其余 51 个旧测试不变。
+# 实验副本：~/2463-mutation-exp-r3/exp（2463-build 全量复制后换回旧版
+# checker.py，删 .venv/.pytest_cache；用 2463-build/.venv/bin/python 跑；
+# 跑完后实验副本已删除，旧版 checker.py 与本日志保留在实验区）。
+# 旧版脚本 SHA256：
+# checker.py b2ad10122164c189aacf4dd3022e085240cd8573fff3522f4a10f46d523000dd
+# 新版脚本 SHA256（实验后核对，确认真实 build 未被旧版污染）：
+# checker.py 5de0a9732739c1137954a49a79d3d958830fc4ed7e4825c9a20075172fa5ccfe
+# 命令：.venv/bin/python -m pytest -q tests/test_channel_copy.py::test_checker_flags_correct_place_plus_extra_non_sample_place tests/test_channel_copy.py::test_checker_flags_non_sample_place_as_location_value_alone tests/test_channel_copy.py::test_checker_accepts_correct_place_with_free_text_place_mentions
+# 结果：2 failed, 1 passed（exit 1）
+# 逐项归因（见 ~/2463-mutation-exp-r3/pytest.log 原始输出，已随本日志归档要点）：
+# M19（正确地点加额外“地点：北京会议中心”）：在目标断言处失败，旧版
+#   PLACE_LABEL_RE 只认“示例”前缀，对该输出返回 errors []，即正确地点存在时
+#   额外非“示例”地点被漏检，整份输出未计 error。
+# M19（非“示例”地点单独作地点值）：在目标断言处失败，旧版只报 missing_fact，
+#   未报 wrong_fact，即非“示例”地点作“地点：”值时未被抓住。
+# M19（正向对照 test_checker_accepts_correct_place_with_free_text_place_mentions）：
+#   通过，属正向对照，旧版在正确地点单独出现且自由文本含“地点”无冒号提及时
+#   本就通过，预期通过。
+# 结论：新测试在旧版代码上 2 失败 / 1 通过（正向对照），变异实验成立；随后确认
+# 新版代码未动（SHA256 5de0a973...）并重跑回归，54 个测试全部通过才算闭合。
+# 原始 pytest 尾部（逐字摘录）：
+# FAILED tests/test_channel_copy.py::test_checker_flags_correct_place_plus_extra_non_sample_place
+# FAILED tests/test_channel_copy.py::test_checker_flags_non_sample_place_as_location_value_alone
+# 2 failed, 1 passed in 0.21s

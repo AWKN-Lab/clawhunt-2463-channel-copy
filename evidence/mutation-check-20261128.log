@@ -13,4 +13,5 @@ M12 unknown-guest: CAUGHT
 M13 correct-plus-wrong-fact: CAUGHT
 M14 correct-plus-wrong-place: CAUGHT
 M15 invented-place-via-label: CAUGHT
-MUTATION CHECK: PASS (15/15 caught)
+M16 non-sample-place-via-label: CAUGHT
+MUTATION CHECK: PASS (16/16 caught)

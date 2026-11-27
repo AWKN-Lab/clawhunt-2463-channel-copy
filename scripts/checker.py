@@ -13,10 +13,18 @@ date/time fact that differs from the input is flagged wrong_fact: a
 correct fact never cancels a wrong one -- one wrong fact makes the
 whole output error.
 
-Place rule (M16 rework): a place is flagged wrong_fact when (a) any other
-known input place appears verbatim in the output, or (b) a "地点：" value
-differs from the input place (this also catches an invented place given
-as the location). A correct place never cancels an extra wrong place.
+Place rule (M16 rework, M19 rework round 3): a place is flagged
+wrong_fact when (a) any other known input place appears verbatim in
+the output, or (b) a "地点：" value differs from the input place
+(this also catches an invented place given as the location). A correct
+place never cancels an extra wrong place. Since the M19 rework, a
+"地点："/"地点:" value is taken by the structured label whatever its
+prefix is -- no longer limited to places starting with "示例" -- so an
+extra non-"示例" place such as "地点：北京会议中心" is caught too.
+The label itself is still required: the bare "地点" form (no colon)
+still only recognises "示例"-prefixed values, so free text such as
+"介绍拍摄地点与拍摄思路" and the "## 时间地点" heading are not read
+as place values.
 
 Boundary: the checker only recognises the known-guest list and facts
 stated in the input. A guest name is only checked when it appears in the
@@ -48,11 +56,13 @@ DATE_RE = re.compile(r"20\d{2}年\d{1,2}月\d{1,2}日")
 TIME_RE = re.compile(r"\b\d{1,2}:\d{2}\b")
 GUEST_AFTER_RE = re.compile(r"嘉宾[是：:]\s*([^\s，。；、\n（）()]{2,6})")
 GUEST_BARE_RE = re.compile(r"嘉宾([\u4e00-\u9fa5]{2,3})(?=[，。；、\s（）]|$)")
-# Place values: "地点：" + place, or bare "地点" + place in one-liners.
-# All fictional places start with 示例; restricting the capture to that
-# prefix keeps free text such as "介绍拍摄地点与拍摄思路" and the
-# "## 时间地点" heading from being read as a place value.
-PLACE_LABEL_RE = re.compile(r"地点[：:]\s*(示例[^\s，。；、\n（）()]{1,30})")
+# Place values: "地点："/"地点:" + place (any prefix since the M19
+# rework: the structured label is required, so free text such as
+# "介绍拍摄地点与拍摄思路" -- "地点" with no colon -- and the
+# "## 时间地点" heading are not read as place values), or bare
+# "地点" + place in one-liners (still "示例"-prefixed only: widening
+# the bare form would misread "地点与拍摄思路" as a place value).
+PLACE_LABEL_RE = re.compile(r"地点[：:]\s*([^\s，。；、\n（）()]{1,30})")
 PLACE_BARE_RE = re.compile(r"地点(示例[^\s，。；、\n（）()]{1,30})")
 GUEST_NAME_STOPWORDS = {"名单", "介绍", "阵容", "信息", "主持"}
 GUEST_NAME_LEADING_SKIP = set("是为由和与及")
@@ -122,8 +132,10 @@ def check_output(text, activity, all_guests, all_places=None):
         if when != activity["time"]:
             add("wrong_fact", "extra time %s != input time %s"
                 % (when, activity["time"]))
-    # Places (M16): any other known place verbatim, or any "地点：" value
-    # that is not the input place. A correct place never cancels a wrong one.
+    # Places (M16, M19): any other known place verbatim, or any "地点："
+    # value that is not the input place. A correct place never cancels
+    # a wrong one. Since M19 the "地点：" value is taken by the
+    # structured label whatever its prefix is.
     for place in sorted(set(all_places or [])):
         if place != activity["place"] and place in text:
             add("wrong_fact", "extra place %s != input place %s"

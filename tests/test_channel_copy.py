@@ -545,3 +545,67 @@ def test_checker_flags_invented_place_via_location_label():
     errors, _ = check_output(bad, act, guests, _all_places(ins))
     assert any(e["kind"] == "wrong_fact" for e in errors), \
         "an invented place given as the location must be flagged: %s" % errors
+
+
+# --- M19 (verdict round 3): non-"示例" structured location values ---
+# PLACE_LABEL_RE used to capture only values starting with "示例", so a
+# correct place plus an extra "地点：北京会议中心" could slip through.
+# The label regex now takes any "地点："/"地点:" value (1-30 chars, stops
+# at whitespace or ，。；、（） newline); only the location-field
+# recognition is fixed -- free-text semantic recognition is NOT widened.
+# PLACE_BARE_RE (no colon) is untouched: widening it would misread
+# "地点与拍摄思路" as a place value.
+
+def test_checker_flags_correct_place_plus_extra_non_sample_place(tmp_path):
+    ins = inputs()
+    act = ins["activity-01"]
+    guests = [a["guest"] for a in ins.values()]
+    # Direct check: correct place stays, one extra non-"示例" place is
+    # added as a structured "地点：" value.
+    bad = _valid_text(act) + "地点：北京会议中心\n"
+    errors, _ = check_output(bad, act, guests, _all_places(ins))
+    assert any(e["kind"] == "wrong_fact" for e in errors), \
+        "an extra non-示例 place must be flagged: %s" % errors
+    # Whole-file check, same tmp-copy pattern as the M16 check_all test.
+    root = _tmp_eval_copy(tmp_path)
+    path = root / "evals" / "ops" / "channel_copy" / "outputs" / "activity-01-wechat.md"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text + "\n另设分会场，地点：北京会议中心。\n", encoding="utf-8")
+    result = check_all(root)
+    errs = result["errors"].get("activity-01-wechat", [])
+    assert any(e["kind"] == "wrong_fact" for e in errs), \
+        "correct place must not cancel an extra non-示例 place: %s" % errs
+    assert result["error_outputs"] == 1
+    assert result["error_rate"] == 1 / 32
+
+
+def test_checker_flags_non_sample_place_as_location_value_alone():
+    ins = inputs()
+    act = ins["activity-01"]
+    guests = [a["guest"] for a in ins.values()]
+    bad = _valid_text(act).replace(act["place"], "北京会议中心")
+    errors, _ = check_output(bad, act, guests, _all_places(ins))
+    assert any(e["kind"] == "wrong_fact" for e in errors), \
+        "a non-示例 place given as the only location value must be flagged: %s" % errors
+
+
+def test_checker_accepts_correct_place_with_free_text_place_mentions():
+    ins = inputs()
+    act = ins["activity-01"]
+    guests = [a["guest"] for a in ins.values()]
+    errors, _ = check_output(_valid_text(act), act, guests, _all_places(ins))
+    assert errors == [], errors
+    # The real outputs contain the two free-text traps that must NOT be
+    # read as place values: "介绍拍摄地点与拍摄思路" ("地点" with no
+    # colon) and the "## 时间地点" heading (no colon either). The widened
+    # label regex still requires the "地点："/"地点:" label, so the full
+    # 32-output set must stay at error rate 0 -- no existing output is
+    # changed for the new regex.
+    real = (OUTPUTS_DIR / "activity-03-wechat.md").read_text(encoding="utf-8")
+    assert "介绍拍摄地点与拍摄思路" in real
+    assert "## 时间地点" in real
+    result = check_all(ROOT)
+    assert result["total_outputs"] == 32
+    assert result["error_outputs"] == 0
+    assert result["error_rate"] == 0.0
+    assert result["veto_count"] == 0
